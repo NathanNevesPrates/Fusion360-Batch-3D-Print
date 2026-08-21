@@ -3,6 +3,7 @@ import re
 
 _INVALID_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1F]+')
 _SPACE_RE = re.compile(r'\s+')
+_TEMPLATE_TOKEN_RE = re.compile(r'\{([A-Za-z][A-Za-z0-9_]*)\}')
 
 
 def sanitize_name(value, fallback='export'):
@@ -11,6 +12,17 @@ def sanitize_name(value, fallback='export'):
     text = _SPACE_RE.sub('_', text)
     text = text.strip(' ._')
     return text or fallback
+
+
+def expand_filename_template(template, values):
+    """Replace known filename tokens while preserving unknown text."""
+    text = str(template or '')
+
+    def replace(match):
+        key = match.group(1).lower()
+        return str(values[key]) if key in values else match.group(0)
+
+    return _TEMPLATE_TOKEN_RE.sub(replace, text)
 
 
 def unique_path(path):

@@ -36,7 +36,7 @@
     "maximumEdgeLength": "Maximum edge length",
     "aspectRatio": "Aspect ratio",
     "oneFilePerBody": "One file per body",
-    "fileBase": "File base name",
+    "fileBase": "File name template",
     "outputParentFolder": "Output parent folder",
     "browseFolder": "Choose folder...",
     "outputFolderPreview": "Generated export folder",
@@ -140,8 +140,8 @@
       "description": "Used when exporting an occurrence or root component. Fusion appends body names when it creates multiple files."
     },
     "fileBase": {
-      "base": "Base name used for files and the generated folder.",
-      "description": "When a selection is made, this field is filled from the selected body/component name. You can edit it before exporting."
+      "base": "Filename template supporting variables such as {selection}, {value}, and {index}.",
+      "description": "<ul><li><b>{value}</b>: current parameter value.</li><li><b>{index}</b>: one-based export number.</li><li><b>{count}</b>: total number of files.</li><li><b>{document}</b>: Fusion document name.</li><li><b>{project}</b>: Fusion project name.</li><li><b>{folder}</b>: Fusion parent folder name.</li><li><b>{version}</b>: Fusion design version number.</li><li><b>{fusion_version}</b>: Fusion version that last saved the design.</li><li><b>{component}</b>: selected component name.</li><li><b>{occurrence}</b>: selected occurrence name.</li><li><b>{body}</b>: selected body name.</li><li><b>{selection}</b>: selected geometry name.</li><li><b>{parameter}</b>: selected user parameter name.</li><li><b>{format}</b>: export format.</li><li><b>{units}</b>: export units.</li><li><b>{extension}</b>: file extension.</li><li><b>{date}</b>: export date.</li><li><b>{time}</b>: export time.</li></ul>"
     },
     "outputParentFolder": {
       "base": "Parent location for the generated batch folder.",
@@ -153,7 +153,7 @@
     },
     "outputFolderPreview": {
       "base": "Preview of the folder that will be created.",
-      "description": "The folder name is generated from the File base name plus the configured suffix."
+      "description": "The folder name is generated from the resolved filename template plus the configured suffix."
     },
     "notes": {
       "base": "General workflow notes.",

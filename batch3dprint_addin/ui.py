@@ -114,25 +114,28 @@ def build_inputs(cmd, config, localizer, parameter_names):
     )
     set_tooltip(text_format, localizer, ids.TEXT_FORMAT)
 
-    min_int = int(limits.get('min_integer_value', -1000000000))
-    max_int = int(limits.get('max_integer_value', 1000000000))
-    sequence_inputs.addIntegerSpinnerCommandInput(
+    min_value = float(limits.get('min_parameter_value', limits.get('min_integer_value', -1000000000)))
+    max_value = float(limits.get('max_parameter_value', limits.get('max_integer_value', 1000000000)))
+    value_step = float(limits.get('parameter_value_step', 0.1))
+    sequence_inputs.addFloatSpinnerCommandInput(
         ids.START_VALUE,
         localizer.t('labels.{}'.format(ids.START_VALUE), 'Starting value'),
-        min_int,
-        max_int,
-        1,
-        int(defaults.get('start_value', 1))
+        '',
+        min_value,
+        max_value,
+        value_step,
+        float(defaults.get('start_value', 1))
     )
     set_tooltip(sequence_inputs.itemById(ids.START_VALUE), localizer, ids.START_VALUE)
 
-    sequence_inputs.addIntegerSpinnerCommandInput(
+    sequence_inputs.addFloatSpinnerCommandInput(
         ids.INCREMENT,
         localizer.t('labels.{}'.format(ids.INCREMENT), 'Increment'),
-        min_int,
-        max_int,
-        1,
-        int(defaults.get('increment', 1))
+        '',
+        min_value,
+        max_value,
+        value_step,
+        float(defaults.get('increment', 1))
     )
     set_tooltip(sequence_inputs.itemById(ids.INCREMENT), localizer, ids.INCREMENT)
 
@@ -229,8 +232,8 @@ def build_inputs(cmd, config, localizer, parameter_names):
     output_inputs = add_group(inputs, 'outputGroup', 'groups.output', localizer, True)
     file_base = output_inputs.addStringValueInput(
         ids.FILE_BASE,
-        localizer.t('labels.{}'.format(ids.FILE_BASE), 'File base name'),
-        str(defaults.get('file_base_name', 'BatchExport') or 'BatchExport')
+        localizer.t('labels.{}'.format(ids.FILE_BASE), 'File name template'),
+        str(defaults.get('file_base_name', '{selection}_{value}') or '{selection}_{value}')
     )
     set_tooltip(file_base, localizer, ids.FILE_BASE)
 

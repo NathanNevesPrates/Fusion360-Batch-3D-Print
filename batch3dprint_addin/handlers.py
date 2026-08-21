@@ -1,6 +1,8 @@
 import math
 import os
 import traceback
+from datetime import datetime
+from decimal import Decimal
 
 import adsk.core
 import adsk.fusion
@@ -25,7 +27,15 @@ from .fusion_helpers import (
     show_message,
 )
 from .localization import Localizer
-from .naming import build_output_folder, display_path, expand_folder, sanitize_name, unique_folder_path, unique_path
+from .naming import (
+    build_output_folder,
+    display_path,
+    expand_filename_template,
+    expand_folder,
+    sanitize_name,
+    unique_folder_path,
+    unique_path,
+)
 from .ui import CHOICE_PATHS, build_inputs
 
 
@@ -65,6 +75,127 @@ def input_value(inputs, input_id, default=None):
         return default
 
 
+def decimal_input_value(inputs, input_id, default):
+    return Decimal(str(input_value(inputs, input_id, default)))
+
+
+def sequence_number_text(number):
+    return format(number.normalize(), 'f')
+
+
+def _safe_attribute(obj, name, default=''):
+    try:
+        value = getattr(obj, name)
+        return str(value) if value is not None else default
+    except Exception:
+        return default
+
+
+def filename_variables(design, geometry, parameter_name, number_text, index, count, format_key, unit_key, timestamp=None):
+    """Build the values available to filename templates for one export."""
+    timestamp = timestamp or datetime.now()
+    selection_name = geometry_display_name(geometry) if geometry else 'Selection'
+    object_type = _safe_attribute(geometry, 'objectType').lower()
+    body_name = selection_name if ('brepbody' in object_type or 'meshbody' in object_type) else ''
+
+    component = None
+    for attribute in ('component', 'parentComponent'):
+        try:
+            component = getattr(geometry, attribute)
+            if component:
+                break
+        except Exception:
+            pass
+    if not component and 'component' in object_type:
+        component = geometry
+
+    occurrence = None
+    try:
+        occurrence = geometry.assemblyContext
+    except Exception:
+        pass
+    if not occurrence and 'occurrence' in object_type:
+        occurrence = geometry
+
+    document = None
+    try:
+        document = design.parentDocument if design else None
+    except Exception:
+        pass
+    if not document:
+        try:
+            app = adsk.core.Application.get()
+            document = app.activeDocument if app else None
+        except Exception:
+            pass
+
+    data_file = None
+    try:
+        data_file = document.dataFile if document else None
+    except Exception:
+        pass
+
+    project = None
+    folder = None
+    try:
+        project = data_file.parentProject if data_file else None
+    except Exception:
+        pass
+    try:
+        folder = data_file.parentFolder if data_file else None
+    except Exception:
+        pass
+
+    extension = extension_for_format(format_key)
+    return {
+        'document': _safe_attribute(document, 'name'),
+        'project': _safe_attribute(project, 'name'),
+        'folder': _safe_attribute(folder, 'name'),
+        'version': _safe_attribute(data_file, 'versionNumber'),
+        'fusion_version': _safe_attribute(document, 'version'),
+        'component': _safe_attribute(component, 'name'),
+        'occurrence': _safe_attribute(occurrence, 'name'),
+        'body': body_name,
+        'selection': selection_name,
+        'parameter': str(parameter_name or ''),
+        'value': str(number_text),
+        'index': str(index),
+        'count': str(count),
+        'format': str(format_key or ''),
+        'units': str(unit_key or ''),
+        'extension': extension,
+        'date': timestamp.strftime('%Y-%m-%d'),
+        'time': timestamp.strftime('%H-%M-%S'),
+    }
+
+
+def preview_filename_template(inputs, config, localizer):
+    """Resolve a filename preview using the first sequence value."""
+    start_value = decimal_input_value(inputs, ids.START_VALUE, 1)
+    format_key = selected_choice_key(inputs, ids.EXPORT_FORMAT, localizer, get(config, 'defaults.export_format', '3mf'))
+    unit_key = selected_choice_key(inputs, ids.UNIT_TYPE, localizer, get(config, 'defaults.unit_type', 'millimeter'))
+    parameter_name = selected_parameter_name(inputs, localizer)
+    geometry_input = get_input(inputs, ids.GEOMETRY)
+    geometry = None
+    try:
+        if geometry_input and geometry_input.selectionCount == 1:
+            geometry = geometry_input.selection(0).entity
+    except Exception:
+        pass
+    design = app_ui_design()[2]
+    values = filename_variables(
+        design,
+        geometry,
+        parameter_name,
+        sequence_number_text(start_value),
+        1,
+        int(input_value(inputs, ids.FILE_COUNT, 1)),
+        format_key,
+        unit_key,
+    )
+    return expand_filename_template(input_value(inputs, ids.FILE_BASE, ''), values)
+
+
 def set_visible(command_input, visible):
     try:
         command_input.isVisible = bool(visible)
@@ -79,13 +210,14 @@ def set_enabled(command_input, enabled):
         pass
 
 
-def update_preview(inputs, config):
+def update_preview(inputs, config, localizer):
     file_base = get_input(inputs, ids.FILE_BASE)
     parent = get_input(inputs, ids.OUTPUT_PARENT_FOLDER)
     preview = get_input(inputs, ids.OUTPUT_FOLDER_PREVIEW)
     if not file_base or not parent or not preview:
         return
-    folder = build_output_folder(parent.value, file_base.value, get(config, 'behavior.folder_suffix', '_BatchExport'))
+    preview_name = preview_filename_template(inputs, config, localizer)
+    folder = build_output_folder(parent.value, preview_name, get(config, 'behavior.folder_suffix', '_BatchExport'))
     try:
         preview.value = display_path(folder, config)
     except Exception:
@@ -109,7 +241,7 @@ def update_visibility(inputs, config, localizer):
     for input_id in (ids.SURFACE_DEVIATION, ids.NORMAL_DEVIATION, ids.MAX_EDGE_LENGTH, ids.ASPECT_RATIO):
         set_visible(get_input(inputs, input_id), custom_visible)
 
-    update_preview(inputs, config)
+    update_preview(inputs, config, localizer)
 
 
 class BatchCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
@@ -133,6 +265,20 @@ class BatchCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             parameter_names = get_user_parameter_names(design)
 
             build_inputs(command, config, localizer, parameter_names)
+            try:
+                command.setDialogInitialSize(
+                    int(get(config, 'behavior.dialog_initial_width', 450)),
+                    int(get(config, 'behavior.dialog_initial_height', 700))
+                )
+            except Exception:
+                pass
+            try:
+                command.setDialogMinimumSize(
+                    int(get(config, 'behavior.dialog_minimum_width', 400)),
+                    int(get(config, 'behavior.dialog_minimum_height', 300))
+                )
+            except Exception:
+                pass
             update_visibility(command.commandInputs, config, localizer)
 
             execute_handler = BatchCommandExecuteHandler(config, localizer, self.addin_dir)
@@ -161,7 +307,7 @@ class BatchInputChangedHandler(adsk.core.InputChangedEventHandler):
         self.config = config
         self.localizer = localizer
         self.auto_file_base = bool(get(config, 'behavior.auto_name_from_selection', True))
-        self.last_auto_file_base = str(get(config, 'defaults.file_base_name', 'BatchExport') or 'BatchExport')
+        self.last_auto_file_base = str(get(config, 'defaults.file_base_name', '{selection}_{value}') or '{selection}_{value}')
 
     def notify(self, args):
         try:
@@ -204,10 +350,12 @@ class BatchInputChangedHandler(adsk.core.InputChangedEventHandler):
         file_base = get_input(inputs, ids.FILE_BASE)
         if not file_base or not entity:
             return
+        if '{' in str(file_base.value) and '}' in str(file_base.value):
+            return
         name = sanitize_name(geometry_display_name(entity), 'Selection')
         self.last_auto_file_base = name
         file_base.value = name
-        update_preview(inputs, self.config)
+        update_preview(inputs, self.config, self.localizer)
 
     def _browse_for_folder(self, inputs, changed_input):
         try:
@@ -328,12 +476,32 @@ class BatchCommandExecuteHandler(adsk.core.CommandEventHandler):
                 return
 
             settings = self._read_export_settings(inputs)
-            file_base = sanitize_name(input_value(inputs, ids.FILE_BASE, 'BatchExport'), 'BatchExport')
+            file_template = str(input_value(inputs, ids.FILE_BASE, '{value}') or '{value}')
             parent_folder = expand_folder(input_value(inputs, ids.OUTPUT_PARENT_FOLDER, ''))
-            output_folder = build_output_folder(parent_folder, file_base, get(self.config, 'behavior.folder_suffix', '_BatchExport'))
             file_count = int(input_value(inputs, ids.FILE_COUNT, 1))
-            start_value = int(input_value(inputs, ids.START_VALUE, 1))
-            increment = int(input_value(inputs, ids.INCREMENT, 1))
+            start_value = decimal_input_value(inputs, ids.START_VALUE, 1)
+            increment = decimal_input_value(inputs, ids.INCREMENT, 1)
+            batch_timestamp = datetime.now()
+            first_number_text = sequence_number_text(start_value)
+            first_name = expand_filename_template(
+                file_template,
+                filename_variables(
+                    design,
+                    geometry,
+                    parameter_name,
+                    first_number_text,
+                    1,
+                    file_count,
+                    settings['format_key'],
+                    settings['unit_key'],
+                    batch_timestamp,
+                )
+            )
+            output_folder = build_output_folder(
+                parent_folder,
+                sanitize_name(first_name, 'BatchExport'),
+                get(self.config, 'behavior.folder_suffix', '_BatchExport')
+            )
 
             if not self._confirm_large_batch(ui, file_count):
                 return
@@ -369,17 +537,34 @@ class BatchCommandExecuteHandler(adsk.core.CommandEventHandler):
                         cancelled = True
                         break
 
-                    number = start_value + (index * increment)
+                    number = start_value + (Decimal(index) * increment)
+                    number_text = sequence_number_text(number)
                     set_parameter_value(
                         parameter,
-                        number,
+                        number_text,
                         settings['parameter_mode_key'],
                         settings['text_format']
                     )
                     compute_design(design)
 
                     current_geometry = resolve_entity_from_token(design, geometry_token, geometry)
-                    file_stem = sanitize_name('{}_{}'.format(file_base, number), 'export_{}'.format(index + 1))
+                    file_stem = sanitize_name(
+                        expand_filename_template(
+                            file_template,
+                            filename_variables(
+                                design,
+                                current_geometry,
+                                parameter_name,
+                                number_text,
+                                index + 1,
+                                file_count,
+                                settings['format_key'],
+                                settings['unit_key'],
+                                batch_timestamp,
+                            )
+                        ),
+                        'export_{}'.format(index + 1)
+                    )
                     extension = extension_for_format(settings['format_key'])
                     file_path = os.path.join(output_folder, file_stem + extension)
                     if bool(get(self.config, 'behavior.avoid_overwriting_files', True)):
@@ -419,9 +604,10 @@ class BatchCommandExecuteHandler(adsk.core.CommandEventHandler):
             state = load_state(self.addin_dir)
             state['last_used'] = {
                 'parameter_name': str(parameter_name or ''),
+                'file_base_name': str(input_value(inputs, ids.FILE_BASE, '{selection}_{value}') or '{selection}_{value}'),
                 'parameter_mode': selected_choice_key(inputs, ids.PARAM_MODE, self.localizer, get(self.config, 'defaults.parameter_mode', 'number')),
-                'start_value': int(input_value(inputs, ids.START_VALUE, 1)),
-                'increment': int(input_value(inputs, ids.INCREMENT, 1)),
+                'start_value': float(input_value(inputs, ids.START_VALUE, 1)),
+                'increment': float(input_value(inputs, ids.INCREMENT, 1)),
                 'file_count': int(input_value(inputs, ids.FILE_COUNT, 1)),
                 'export_format': selected_choice_key(inputs, ids.EXPORT_FORMAT, self.localizer, get(self.config, 'defaults.export_format', '3mf')),
                 'unit_type': selected_choice_key(inputs, ids.UNIT_TYPE, self.localizer, get(self.config, 'defaults.unit_type', 'millimeter')),

@@ -22,7 +22,7 @@ DEFAULT_CONFIG = {
             'maximum_edge_length_cm': 0.0,
             'aspect_ratio': 0.0
         },
-        'file_base_name': 'File',
+        'file_base_name': '{selection}_{value}',
         'output_parent_folder': '',
         'one_file_per_body': False
     },
@@ -30,8 +30,9 @@ DEFAULT_CONFIG = {
         'min_file_count': 1,
         'max_file_count': 1000000,
         'warn_if_file_count_above': 100,
-        'min_integer_value': -1000000000,
-        'max_integer_value': 1000000000
+        'min_parameter_value': -1000000000,
+        'max_parameter_value': 1000000000,
+        'parameter_value_step': 0.1
     },
     'behavior': {
         'folder_suffix': '_BatchExport',
@@ -40,12 +41,17 @@ DEFAULT_CONFIG = {
         'create_unique_output_folder': False,
         'auto_name_from_selection': True,
         'auto_open_output_folder': False,
-        'path_separator': 'system'
+        'path_separator': 'system',
+        'dialog_initial_width': 450,
+        'dialog_initial_height': 700,
+        'dialog_minimum_width': 400,
+        'dialog_minimum_height': 300
     }
 }
 
 LAST_USED_DEFAULT_KEYS = (
     'parameter_name',
+    'file_base_name',
     'parameter_mode',
     'start_value',
     'increment',

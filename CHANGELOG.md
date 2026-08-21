@@ -14,6 +14,8 @@
 - Changed the parameter picker to start with a blank `Select a parameter` placeholder instead of defaulting to manual entry.
 - Added persisted last-used dialog settings for parameter/export/refinement/output choices.
 - Improved File base name auto-fill by listening to Fusion's command selection event.
+- Added filename templates with values such as `{value}`, `{index}`, `{document}`, `{selection}`, `{parameter}`, `{format}`, and `{date}`.
+- Changed the default filename template to `{selection}_{value}` and removed the hard-coded sequence-value suffix.
 - Kept the project under the MIT license.
 
 ## 0.2.0

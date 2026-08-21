@@ -62,24 +62,26 @@ Example sequence:
 Starting value: 1
 Increment: 1
 Number of files: 5
-File base name: Part
+File name template: {selection}_{value}
 ```
 
 creates files like:
 
 ```text
-Part_1.3mf
-Part_2.3mf
-Part_3.3mf
-Part_4.3mf
-Part_5.3mf
+Bracket_1.3mf
+Bracket_2.3mf
+Bracket_3.3mf
+Bracket_4.3mf
+Bracket_5.3mf
 ```
 
 inside a generated folder named:
 
 ```text
-Part_BatchExport
+Bracket_1_BatchExport
 ```
+
+The File name template supports these variables: `{value}`, `{index}`, `{count}`, `{document}`, `{project}`, `{folder}`, `{version}`, `{fusion_version}`, `{component}`, `{occurrence}`, `{body}`, `{selection}`, `{parameter}`, `{format}`, `{units}`, `{extension}`, `{date}`, and `{time}`. For example, `{document}_{selection}_{value}` produces a different filename for every parameter value. `{index}` is the one-based export number, so it can be used instead of `{value}`.
 
 ## Parameter modes
 
